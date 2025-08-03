@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewFocused"
-    android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews|flagReportViewIds"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeViewClicked"
+    android:accessibilityFeedbackType="feedbackAllMask"
+    android:accessibilityFlags="flagDefault"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures = "true"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="100"
     android:packageNames="com.tencent.wework" />
     <!-- packageNames 指定了服务只关注企业微信的事件 -->
+
+<!--
+<accessibility-service
+xmlns:android="http://schemas.android.com/apk/res/android"
+android:description="@string/app_description"
+android:accessibilityEventTypes="typeAllMask"
+android:accessibilityFeedbackType="feedbackAllMask"
+android:notificationTimeout="100"
+android:settingsActivity="com.carlos.grabredenvelope.demo.MainActivity"
+android:accessibilityFlags="flagDefault"
+android:canRetrieveWindowContent="true"
+android:canPerformGestures = "true"
+    />-->

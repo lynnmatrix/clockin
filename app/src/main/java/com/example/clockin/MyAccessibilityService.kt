@@ -30,14 +30,23 @@ class MyAccessibilityService : AccessibilityService() {
         }
         Log.d(TAG, "onAccessibilityEvent: ${event?.eventType}, step: $step")
 
+//        if (event.eventType !=  AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) {
+//            return
+//        }
+
         val rootNode = rootInActiveWindow ?: return
         Log.d(TAG, "Root node: ${rootNode.className}")
 
         when (step) {
             0 -> { // 寻找并点击 "工作台"
-                findAndClickNodeByText(rootNode, TEXT_WORKSPACE) {
+                val found =  findAndClickNodeByText(rootNode, TEXT_WORKSPACE) {
                     step = 1
                     Log.d(TAG, "Clicked 工作台")
+                }
+                if (!found) {
+                    Log.w(TAG, "Failed to find and click 工作台, try action back")
+
+                    performGlobalAction(GLOBAL_ACTION_BACK) // 返回
                 }
             }
             1 -> { // 寻找并点击 "打卡"
@@ -48,12 +57,13 @@ class MyAccessibilityService : AccessibilityService() {
                         step = 2
                         Log.d(TAG, "Clicked 打卡")
                         // 打卡后可以考虑退出或返回
-                        // performGlobalAction(GLOBAL_ACTION_BACK) // 返回
+                        performGlobalAction(GLOBAL_ACTION_BACK) // 返回
                         // 或者直接关闭服务，等待下一次触发
                         // disableSelf() // 如果你只想执行一次然后关闭
                     }
                 }, 1500) // 延迟1.5秒，根据实际情况调整
             }
+
             2 -> {
                 // 操作完成，可以考虑返回桌面或关闭企业微信（更复杂）
                 Log.d(TAG, "All steps completed. Returning to home.")
@@ -70,7 +80,7 @@ class MyAccessibilityService : AccessibilityService() {
         rootNode.recycle()
     }
 
-    private fun findAndClickNodeByText(rootNode: AccessibilityNodeInfo, text: String, exactMatch: Boolean = true, onClicked: () -> Unit) {
+    private fun findAndClickNodeByText(rootNode: AccessibilityNodeInfo, text: String, exactMatch: Boolean = true, onClicked: () -> Unit): Boolean {
         val nodes = if (exactMatch) {
             rootNode.findAccessibilityNodeInfosByText(text)
         } else {
@@ -86,7 +96,7 @@ class MyAccessibilityService : AccessibilityService() {
                     node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     onClicked()
                     node.recycle()
-                    return // 点击一个后就返回
+                    return true // 点击一个后就返回
                 } else {
                     // 如果节点本身不可点击，尝试点击其可点击的父节点
                     var parent = node.parent
@@ -96,7 +106,7 @@ class MyAccessibilityService : AccessibilityService() {
                             onClicked()
                             parent.recycle()
                             node.recycle()
-                            return
+                            return true
                         }
                         val tempParent = parent.parent
                         parent.recycle()
@@ -106,8 +116,10 @@ class MyAccessibilityService : AccessibilityService() {
                 node.recycle()
             }
             Log.w(TAG, "Found node(s) with text '$text' but none were clickable.")
+            return false
         } else {
             Log.w(TAG, "Node with text '$text' not found.")
+            return false
         }
     }
 

@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,7 +33,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(this, "精确闹钟权限已授予", Toast.LENGTH_SHORT).show()
                     // 权限授予后，可以尝试重新设置闹钟
-                    scheduleDailyAlarm()
+                    scheduleDailyAlarm(this)
                 }
             }
         }
@@ -43,10 +44,11 @@ class MainActivity : AppCompatActivity() {
 
         val btnSchedule: Button = findViewById(R.id.btnScheduleAlarm) // 假设你有一个按钮
         val btnOpenAccessibilitySettings: Button = findViewById(R.id.btnOpenAccessibilitySettings)
+        val btnCancelAlarm: Button = findViewById(R.id.btnCancelAlarm)
 
         btnSchedule.setOnClickListener {
             if (checkAndRequestExactAlarmPermission()) {
-                scheduleDailyAlarm()
+                scheduleDailyAlarm(this)
             }
         }
 
@@ -54,10 +56,18 @@ class MainActivity : AppCompatActivity() {
             openAccessibilitySettings()
         }
 
+        btnCancelAlarm.setOnClickListener {
+            cancelAlarm()
+        }
         // 检查无障碍服务是否已启用
         if (!isAccessibilityServiceEnabled(this, MyAccessibilityService::class.java)) {
             Toast.makeText(this, "请开启应用的无障碍服务以实现自动打卡", Toast.LENGTH_LONG).show()
             // 考虑更友好的引导，比如一个对话框
+        }
+        try {
+            packageManager.getPackageInfo("com.tencent.wework", PackageManager.GET_ACTIVITIES)
+        } catch (e: PackageManager.NameNotFoundException) {
+            Toast.makeText(this, "请先安装微信", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -77,75 +87,7 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun scheduleDailyAlarm() {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, AlarmReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            this,
-            ALARM_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val calendar = Calendar.getInstance(TimeZone.getDefault()).apply {
-            timeInMillis = System.currentTimeMillis()
-            set(Calendar.HOUR_OF_DAY, 9) // 上午9点
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        // 如果今天9点已过，则设置为明天9点
-        if (calendar.timeInMillis <= System.currentTimeMillis()) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-        }
-
-        // 判断是否为工作日 (周一到周五)
-        val dayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-        if (dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY) {
-            // 如果是周末，则跳到下周一
-            if (dayOfWeek == Calendar.SATURDAY) {
-                calendar.add(Calendar.DAY_OF_YEAR, 2)
-            } else { // SUNDAY
-                calendar.add(Calendar.DAY_OF_YEAR, 1)
-            }
-            // 再次检查跳到下周一后是否还是周末（理论上不会，但保险起见）
-            val nextMondayDayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
-            if (nextMondayDayOfWeek == Calendar.SATURDAY || nextMondayDayOfWeek == Calendar.SUNDAY) {
-                Toast.makeText(this, "日期计算错误，无法设置工作日闹钟", Toast.LENGTH_LONG).show()
-                return
-            }
-        }
-
-
-        // 使用 setExactAndAllowWhileIdle 或 setAlarmClock 以确保准时（注意电量消耗）
-        // 对于重复任务，标准做法是设置第一个精确闹钟，然后在 Receiver 中再设置下一个
-        // 或者使用 setRepeating，但它不那么精确
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExact(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        }
-
-        Toast.makeText(this, "已设置闹钟，下次触发时间: ${calendar.time}", Toast.LENGTH_LONG).show()
-        Log.d(TAG, "Alarm set for: ${calendar.time}")
-
-        // 注意：为了实现 *每天* 工作日，你需要在 AlarmReceiver 接收到广播后，
-        // 重新计算下一个工作日的9点并再次调用 scheduleDailyAlarm 的逻辑（或类似方法）。
-        // 这里仅设置了下一次的闹钟。
-    }
-
-
-    // 在 AlarmReceiver 中重新安排下一个闹钟的逻辑可以移到这里，由 Receiver 调用
-    fun scheduleNextWorkdayAlarm(context: Context) {
+    fun scheduleDailyAlarm(context: Context ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AlarmReceiver::class.java)
         val pendingIntent = PendingIntent.getBroadcast(
@@ -157,44 +99,40 @@ class MainActivity : AppCompatActivity() {
 
         val calendar = Calendar.getInstance(TimeZone.getDefault()).apply {
             timeInMillis = System.currentTimeMillis()
-            add(Calendar.DAY_OF_YEAR, 1) // 先移到明天
-            set(Calendar.HOUR_OF_DAY, 9)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-
-            // 循环直到找到下一个工作日
-            while (true) {
-                val dayOfWeek = get(Calendar.DAY_OF_WEEK)
-                if (dayOfWeek != Calendar.SATURDAY && dayOfWeek != Calendar.SUNDAY) {
-                    break // 找到工作日
-                }
-                add(Calendar.DAY_OF_YEAR, 1) // 继续下一天
-            }
+            add(Calendar.SECOND, 10)
+//            set(Calendar.HOUR_OF_DAY, 9) // 上午9点
+//            set(Calendar.MINUTE, 0)
+//            set(Calendar.SECOND, 0)
+//            set(Calendar.MILLISECOND, 0)
+//
+//            // 如果今天9点已过，则设置为明天9点
+//            if (timeInMillis <= System.currentTimeMillis()) {
+//                add(Calendar.DAY_OF_YEAR, 1)
+//            }
+//
+//            // 循环直到找到下一个工作日
+//            while (true) {
+//                val dayOfWeek = get(Calendar.DAY_OF_WEEK)
+//                if (dayOfWeek != Calendar.SATURDAY && dayOfWeek != Calendar.SUNDAY) {
+//                    break // 找到工作日
+//                }
+//                add(Calendar.DAY_OF_YEAR, 1) // 继续下一天
+//            }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!alarmManager.canScheduleExactAlarms()) {
-                Log.e(TAG, "Cannot schedule exact alarm for next workday, permission denied.")
-                return
-            }
-        }
+        alarmManager.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            calendar.timeInMillis,
+            pendingIntent
+        )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        } else {
-            alarmManager.setExact(
-                AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                pendingIntent
-            )
-        }
-        Log.d(TAG, "Next workday alarm set for: ${calendar.time}")
-        Toast.makeText(context, "已设置下一个工作日闹钟: ${calendar.time}", Toast.LENGTH_LONG).show()
+
+        Toast.makeText(context, "已设置闹钟，下次触发时间: ${calendar.time}", Toast.LENGTH_LONG).show()
+        Log.d(TAG, "Alarm set for: ${calendar.time}")
+
+        // 注意：为了实现 *每天* 工作日，你需要在 AlarmReceiver 接收到广播后，
+        // 重新计算下一个工作日的9点并再次调用 scheduleDailyAlarm 的逻辑（或类似方法）。
+        // 这里仅设置了下一次的闹钟。
     }
 
 
