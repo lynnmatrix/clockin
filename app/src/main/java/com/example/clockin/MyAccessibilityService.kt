@@ -120,7 +120,7 @@ class MyAccessibilityService : AccessibilityService() {
                 matchingNodes.add(AccessibilityNodeInfo.obtain(node)) // 创建副本
             }
             if (node.contentDescription != null && node.contentDescription.toString().contains(partialText, ignoreCase = true)) {
-                if (!matchingNodes.any { it.isEqualTo(node) }) { // 避免重复添加
+                if (!matchingNodes.any { it==node }) { // 避免重复添加
                     matchingNodes.add(AccessibilityNodeInfo.obtain(node))
                 }
             }

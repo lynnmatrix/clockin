@@ -19,7 +19,7 @@ import java.util.TimeZone
 
 class MainActivity : AppCompatActivity() {
 
-    private val ALARM_REQUEST_CODE = 123
+    public val ALARM_REQUEST_CODE = 123
     private val TAG = "MainActivity"
 
     // 请求精确闹钟权限 (Android 12+)
